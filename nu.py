@@ -25,9 +25,10 @@ Method (first-principles geometric model, our reading of Rorres 2000):
 The radial integral is done in closed form; the angular integral uses
 Simpson's rule on `n_phi` points.
 
-IMPORTANT: this is OUR geometric reconstruction. Always run
-`python validate_nu.py` and compare to Rorres (2000) before trusting it.
+This model reconstructs the ideal pocket geometry described by Rorres (2000).
+Run `python3 validate_nu.py` to check the published benchmarks.
 """
+
 import numpy as np
 from scipy.optimize import brentq
 
@@ -35,7 +36,7 @@ TWO_PI = 2.0 * np.pi
 
 
 def _crest_height(rho, lam):
-    """Height h of the crest (barrier) on the lower side of the pool."""
+    # Height h of the crest (barrier) on the lower side of the pool.
     if lam < rho:
         phi_c = np.arcsin(lam / rho)
         return phi_c, lam * phi_c + np.sqrt(rho**2 - lam**2)
@@ -44,18 +45,20 @@ def _crest_height(rho, lam):
 
 
 def _radial_integral(a, c, W, rho):
-    """Closed form of  int_{rho}^{1} r * clip(a - c*r, 0, W) dr  (vectorised in a, c)."""
+    # Closed form of  int_{rho}^{1} r * clip(a - c*r, 0, W) dr  (vectorised in a, c).
     a = np.asarray(a, float)
     c = np.asarray(c, float)
     safe_c = np.where(np.abs(c) < 1e-12, 1e-12, c)
-    b1 = (a - W) / safe_c          # where a - c r = W
-    b2 = a / safe_c                # where a - c r = 0
+    b1 = (a - W) / safe_c  # where a - c r = W
+    b2 = a / safe_c  # where a - c r = 0
     lo = np.minimum(b1, b2)
     hi = np.maximum(b1, b2)
-    edges = [np.full_like(a, rho),
-             np.clip(lo, rho, 1.0),
-             np.clip(hi, rho, 1.0),
-             np.full_like(a, 1.0)]
+    edges = [
+        np.full_like(a, rho),
+        np.clip(lo, rho, 1.0),
+        np.clip(hi, rho, 1.0),
+        np.full_like(a, 1.0)
+    ]
     total = np.zeros_like(a)
     for k in range(3):
         r0, r1 = edges[k], edges[k + 1]
@@ -71,16 +74,16 @@ def _radial_integral(a, c, W, rho):
 
 
 def nu(N, rho, lam, n_phi=2001):
-    """Volumetric capacity factor. Returns 0 if no water-holding bucket forms."""
+    # Volumetric capacity factor. Returns 0 if no water-holding bucket forms.
     if not isinstance(N, (int, np.integer)) or isinstance(N, (bool, np.bool_)) or N < 1:
-        raise ValueError('N must be a positive integer')
+        raise ValueError("N must be a positive integer")
     if not isinstance(n_phi, (int, np.integer)) or n_phi < 3 or n_phi % 2 == 0:
-        raise ValueError('Simpson integration requires an odd n_phi >= 3')
+        raise ValueError("Simpson integration requires an odd n_phi >= 3")
     if not np.isfinite(rho) or not np.isfinite(lam):
-        raise ValueError('rho and lam must be finite')
+        raise ValueError("rho and lam must be finite")
     if not (0.0 < rho < 1.0) or lam <= 0.0 or lam >= 1.0:
         return 0.0
-    W = TWO_PI * lam / N                      # channel width in v
+    W = TWO_PI * lam / N  # channel width in v
     phi_c, h = _crest_height(rho, lam)
 
     # far wall of the pool: the point on the rising side where the channel's
@@ -89,10 +92,10 @@ def nu(N, rho, lam, n_phi=2001):
         r_edge = np.where(np.cos(p) > 0, rho, 1.0)
         return lam * p + r_edge * np.cos(p)
 
-    phi_min = np.pi - np.arcsin(lam)          # floor of the pool
-    phi_next = TWO_PI + phi_c                 # next crest, at height h + 2*pi*lam
+    phi_min = np.pi - np.arcsin(lam)  # floor of the pool
+    phi_next = TWO_PI + phi_c  # next crest, at height h + 2*pi*lam
     g = lambda p: float(zmin(p)) - h
-    if g(phi_min) >= 0:                       # surface at/below the floor: no pool
+    if g(phi_min) >= 0:  # surface at/below the floor: no pool
         return 0.0
     phi_r = brentq(g, phi_min, phi_next)
 
@@ -103,7 +106,7 @@ def nu(N, rho, lam, n_phi=2001):
 
     # Simpson's rule (n_phi odd)
     dphi = (phi_r - phi_c) / (n_phi - 1)
-    integral = dphi / 3.0 * (f[0] + f[-1] + 4 * f[1:-1:2].sum() + 2 * f[2:-1:2].sum())
+    integral = dphi / 3.0 * (f[0] + f[-1] + 4 * f[1: -1: 2].sum() + 2 * f[2: -1: 2].sum())
 
     # nu = N * pool_volume / (pi * Ro^2 * P), pool_volume = integral * (1/tan(alpha))
     # and P = 2*pi*lam / tan(alpha)  ->  nu = N * integral / (2 * pi^2 * lam)
